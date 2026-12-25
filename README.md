@@ -68,6 +68,21 @@ python etl_pipeline.py
 python -m streamlit run app.py
 ```
 
+## Neon PostgreSQL
+
+The application accepts either `DATABASE_URL` or the existing `DB_HOST`, `DB_NAME`,
+`DB_USER`, `DB_PASSWORD`, and `DB_PORT` variables. Local PostgreSQL remains the
+default when `DATABASE_URL` is unset.
+
+For Streamlit Community Cloud, add a secret named `DATABASE_URL` containing the
+Neon pooled PostgreSQL connection string. Alternatively, configure a `[postgres]`
+section with `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `DB_PORT`.
+Do not commit real secrets or add `.env` to source control.
+
+Neon recommends using the pooled `-pooler` connection string for the Streamlit
+application. Use the direct (non-pooled) connection for schema migrations and
+administrative tools.
+
 ## Project Purpose
 
 The purpose of DataPulse is to demonstrate practical skills in Python programming, data engineering, SQL, database management, and business analytics.

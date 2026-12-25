@@ -1,10 +1,6 @@
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
 import streamlit as st
-import psycopg2
 import pandas as pd
+from db_config import connect_database
 
 # PAGE CONFIGURATION
 st.set_page_config(
@@ -31,13 +27,11 @@ if page == "Dashboard":
     st.header("Business Overview")
 
     # DATABASE CONNECTION
-    connection = psycopg2.connect(
-    host=os.getenv("DB_HOST"),
-    database=os.getenv("DB_NAME"),
-    user=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    port=os.getenv("DB_PORT")
-)
+    try:
+        connection = connect_database()
+    except Exception:
+        st.error("Unable to connect to PostgreSQL.")
+        st.stop()
 
     st.success("PostgreSQL Connected Successfully!")
 

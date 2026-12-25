@@ -1,22 +1,12 @@
 
-import os
 import csv
-import psycopg2
-from dotenv import load_dotenv
-
-load_dotenv()
+from db_config import connect_database
 
 print("DATAPULSE CSV TO POSTGRESQL LOADER")
 print("--------------------------------")
 
 # DATABASE CONNECTION
-connection = psycopg2.connect(
-    host=os.getenv("DB_HOST"),
-    database=os.getenv("DB_NAME"),
-    user=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    port=os.getenv("DB_PORT")
-)
+connection = connect_database()
 
 print("PostgreSQL connected successfully!")
 

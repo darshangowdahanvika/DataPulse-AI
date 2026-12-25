@@ -75,3 +75,6 @@ The purpose of DataPulse is to demonstrate practical skills in Python programmin
 ## Author
 
 Darshan Gowda V
+## Dashboard Preview
+
+![DataPulse Dashboard](dashboard.png)

@@ -1,3 +1,4 @@
+
 import streamlit as st
 import pandas as pd
 from db_config import connect_database
@@ -20,7 +21,6 @@ page = st.sidebar.radio(
     ["Dashboard", "About Project"]
 )
 
-
 # DASHBOARD PAGE
 if page == "Dashboard":
 
@@ -29,175 +29,196 @@ if page == "Dashboard":
     # DATABASE CONNECTION
     try:
         connection = connect_database()
-    except Exception:
+        st.success("PostgreSQL Connected Successfully!")
+
+    except Exception as error:
         st.error("Unable to connect to PostgreSQL.")
+        st.code(str(error))
         st.stop()
 
-    st.success("PostgreSQL Connected Successfully!")
+    try:
+        cursor = connection.cursor()
 
-    cursor = connection.cursor()
+        # TOTAL REVENUE
+        cursor.execute("""
+            SELECT COALESCE(SUM(price * quantity), 0)
+            FROM sales
+        """)
+        total_revenue = cursor.fetchone()[0]
 
-    # TOTAL REVENUE
-    cursor.execute("""
-        SELECT SUM(price * quantity)
-        FROM sales
-    """)
-    total_revenue = cursor.fetchone()[0]
+        # TOTAL PROFIT
+        cursor.execute("""
+            SELECT COALESCE(SUM((price - cost) * quantity), 0)
+            FROM sales
+        """)
+        total_profit = cursor.fetchone()[0]
 
-    # TOTAL PROFIT
-    cursor.execute("""
-        SELECT SUM((price - cost) * quantity)
-        FROM sales
-    """)
-    total_profit = cursor.fetchone()[0]
+        # TOTAL QUANTITY
+        cursor.execute("""
+            SELECT COALESCE(SUM(quantity), 0)
+            FROM sales
+        """)
+        total_quantity = cursor.fetchone()[0]
 
-    # TOTAL QUANTITY
-    cursor.execute("""
-        SELECT SUM(quantity)
-        FROM sales
-    """)
-    total_quantity = cursor.fetchone()[0]
+        # KPI CARDS
+        col1, col2, col3 = st.columns(3)
 
-    # KPI CARDS
-    col1, col2, col3 = st.columns(3)
+        col1.metric(
+            "Total Revenue",
+            f"₹{total_revenue:,.2f}"
+        )
 
-    col1.metric(
-        "Total Revenue",
-        f"₹{total_revenue:,.2f}"
-    )
+        col2.metric(
+            "Total Profit",
+            f"₹{total_profit:,.2f}"
+        )
 
-    col2.metric(
-        "Total Profit",
-        f"₹{total_profit:,.2f}"
-    )
+        col3.metric(
+            "Quantity Sold",
+            total_quantity
+        )
 
-    col3.metric(
-        "Quantity Sold",
-        total_quantity
-    )
+        # PRODUCT REVENUE ANALYSIS
+        st.subheader("Product Revenue Analysis")
 
-    # PRODUCT REVENUE ANALYSIS
-    st.subheader("Product Revenue Analysis")
+        cursor.execute("""
+            SELECT
+                product,
+                SUM(price * quantity) AS revenue
+            FROM sales
+            GROUP BY product
+            ORDER BY revenue DESC
+        """)
 
-    cursor.execute("""
-        SELECT product, price * quantity AS revenue
-        FROM sales
-    """)
+        records = cursor.fetchall()
 
-    records = cursor.fetchall()
+        revenue_df = pd.DataFrame(
+            records,
+            columns=["Product", "Revenue"]
+        )
 
-    products = [row[0] for row in records]
-    revenues = [float(row[1]) for row in records]
+        if not revenue_df.empty:
+            st.bar_chart(
+                revenue_df,
+                x="Product",
+                y="Revenue"
+            )
+        else:
+            st.info("No sales data available.")
 
-    chart_data = {
-        "Product": products,
-        "Revenue": revenues
-    }
+        # PRODUCT PROFIT ANALYSIS
+        st.subheader("Product Profit Analysis")
 
-    st.bar_chart(
-        chart_data,
-        x="Product",
-        y="Revenue"
-    )
+        cursor.execute("""
+            SELECT
+                product,
+                SUM((price - cost) * quantity) AS profit
+            FROM sales
+            GROUP BY product
+            ORDER BY profit DESC
+        """)
 
-    # PRODUCT PROFIT ANALYSIS
-    st.subheader("Product Profit Analysis")
+        profit_records = cursor.fetchall()
 
-    cursor.execute("""
-        SELECT
-            product,
-            (price - cost) * quantity AS profit
-        FROM sales
-    """)
+        profit_df = pd.DataFrame(
+            profit_records,
+            columns=["Product", "Profit"]
+        )
 
-    profit_records = cursor.fetchall()
+        if not profit_df.empty:
+            st.bar_chart(
+                profit_df,
+                x="Product",
+                y="Profit"
+            )
+        else:
+            st.info("No profit data available.")
 
-    profit_products = [row[0] for row in profit_records]
-    profits = [float(row[1]) for row in profit_records]
+        # PRODUCT FILTER
+        st.subheader("Filter Products")
 
-    profit_chart_data = {
-        "Product": profit_products,
-        "Profit": profits
-    }
+        cursor.execute("""
+            SELECT DISTINCT product
+            FROM sales
+            ORDER BY product
+        """)
 
-    st.bar_chart(
-        profit_chart_data,
-        x="Product",
-        y="Profit"
-    )
+        products = [row[0] for row in cursor.fetchall()]
 
-    # PRODUCT FILTER
-    st.subheader("Filter Products")
+        product_list = ["All"] + products
 
-    product_list = ["All"] + products
+        selected_product = st.selectbox(
+            "Select a Product",
+            product_list
+        )
 
-    selected_product = st.selectbox(
-        "Select a Product",
-        product_list
-    )
+        # PRODUCT DETAILS TABLE
+        st.subheader("Product Details")
 
-    # PRODUCT DETAILS TABLE
-    st.subheader("Product Details")
+        query = """
+            SELECT
+                product,
+                price,
+                cost,
+                quantity,
+                price * quantity AS revenue,
+                (price - cost) * quantity AS profit
+            FROM sales
+        """
 
-    cursor.execute("""
-        SELECT
-            product,
-            price,
-            cost,
-            quantity,
-            price * quantity AS revenue,
-            (price - cost) * quantity AS profit
-        FROM sales
-        ORDER BY revenue DESC
-    """)
+        if selected_product != "All":
+            cursor.execute(
+                query + " WHERE product = %s ORDER BY revenue DESC",
+                (selected_product,)
+            )
+        else:
+            cursor.execute(query + " ORDER BY revenue DESC")
 
-    product_records = cursor.fetchall()
+        product_records = cursor.fetchall()
 
-    # APPLY PRODUCT FILTER
-    if selected_product != "All":
-        product_records = [
-            row for row in product_records
-            if row[0] == selected_product
-        ]
+        # CONVERT DATA INTO DATAFRAME
+        df = pd.DataFrame(
+            product_records,
+            columns=[
+                "Product",
+                "Price",
+                "Cost",
+                "Quantity",
+                "Revenue",
+                "Profit"
+            ]
+        )
 
-    # CONVERT DATA INTO PANDAS DATAFRAME
-    df = pd.DataFrame(
-        product_records,
-        columns=[
-            "Product",
-            "Price",
-            "Cost",
-            "Quantity",
-            "Revenue",
-            "Profit"
-        ]
-    )
+        # DISPLAY PRODUCT TABLE
+        st.dataframe(
+            df,
+            use_container_width=True,
+            hide_index=True
+        )
 
-    # DISPLAY PRODUCT TABLE
-    st.dataframe(
-        df,
-        use_container_width=True,
-        hide_index=True
-    )
+        # DOWNLOAD CSV REPORT
+        st.subheader("Download Business Report")
 
-    # DOWNLOAD CSV REPORT
-    st.subheader("Download Business Report")
+        csv_data = df.to_csv(index=False).encode("utf-8")
 
-    csv_data = df.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            label="📥 Download CSV Report",
+            data=csv_data,
+            file_name="datapulse_business_report.csv",
+            mime="text/csv"
+        )
 
-    st.download_button(
-        label="📥 Download CSV Report",
-        data=csv_data,
-        file_name="datapulse_business_report.csv",
-        mime="text/csv"
-    )
+    except Exception as error:
+        st.error("Unable to load dashboard data.")
+        st.exception(error)
 
-    # CLOSE DATABASE
-    cursor.close()
-    connection.close()
+    finally:
+        if "cursor" in locals():
+            cursor.close()
+
+        connection.close()
 
     st.success("DataPulse Dashboard Loaded Successfully!")
-
 
 # ABOUT PROJECT PAGE
 elif page == "About Project":
